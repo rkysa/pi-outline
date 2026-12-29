@@ -22,6 +22,7 @@ Use the tools of the MCP server `outline_agent`. They act as this project's own 
 - Do not start the text with a top-level heading. The title is a separate field.
 - Put a new document in the collection and under the parent where people would look for it.
 - Ask the user before you delete or move a document, rewrite one that somebody else wrote, or create, change or delete a collection, unless they asked for exactly that.
+- A document in the trash looks as if it does not exist: `fetch` cannot open it. Restore one only when the user asks for it: call `restore_document` with its ID, then read it to check that it is the right one.
 - Never write passwords, keys or tokens in a document or comment.
 
 ## Comments and notifications

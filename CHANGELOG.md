@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- The `outline` skill explains that a document in the trash looks as if it does not exist, and how to restore it.
+
 ## 0.1.0
 
 - First version: `/outline setup` connects a project to an Outline wiki with the agent's own account.
