@@ -1,16 +1,14 @@
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { TestContext } from "node:test";
-import { handbook, specs } from "../helpers.ts";
 
 export const API_KEY = "ol_api_secret";
-export const PRIVATE = "99999999-9999-4999-8999-999999999999";
 const TOOLS = [
-  "list_collections", "list_documents", "list_users", "fetch", "create_document", "update_document", "delete_collection", "create_comment", "list_comments",
+  "list_collections", "list_documents", "list_users", "fetch", "create_document", "update_document", "create_comment", "list_comments",
   "list_notifications", "update_notifications",
 ];
 
-interface StoredDocument { id: string; collectionId: string; title: string; text: string }
+interface StoredDocument { id: string; title: string; text: string }
 interface StoredNotification { id: string; read: boolean; [field: string]: unknown }
 type Input = Record<string, any>;
 
@@ -44,16 +42,14 @@ const list = (items: unknown[]) => items.length > 0 ? texts(...items) : texts([]
 export async function fakeOutline(t: TestContext, notifications: StoredNotification[] = []) {
   const calls: { name: string; arguments: Input }[] = [];
   const documents: StoredDocument[] = [
-    { id: "d-spec", collectionId: specs.id, title: "Checkout spec", text: "Pay first." },
-    { id: "d-guide", collectionId: handbook.id, title: "Guide", text: "Be kind." },
-    { id: "d-salary", collectionId: PRIVATE, title: "Salaries", text: "Top secret." },
+    { id: "d-spec", title: "Checkout spec", text: "Pay first." },
   ];
 
   function call(name: string, input: Input): unknown {
     calls.push({ name, arguments: input });
     switch (name) {
-      case "list_collections": return list([handbook, specs].map(({ id, urlId, name: title }) => ({ id, urlId, name: title })));
-      case "list_documents": return list(documents.filter(({ collectionId }) => !input.collectionId || collectionId === input.collectionId));
+      case "list_collections": return list([{ id: "c-hand", name: "Handbook" }, { id: "c-specs", name: "Specs" }]);
+      case "list_documents": return list(documents);
       case "list_notifications": return list(notifications.filter(item => (input.filters as Filter[]).every(filter => matches(item, filter))));
       case "update_notifications":
         for (const item of notifications.filter(({ id }) => input.ids.includes(id))) { item.read = input.read; }

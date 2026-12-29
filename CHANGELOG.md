@@ -2,8 +2,8 @@
 
 ## 0.1.0
 
-- First version: `/outline setup` connects a project to the Outline collections you choose, each read only or read and write.
-- The agent uses the tools of Outline's own MCP server. Calls outside the chosen collections are refused.
+- First version: `/outline setup` connects a project to an Outline wiki with the agent's own account.
+- The agent uses the tools of Outline's own MCP server. Outline decides which collections it can read and change.
 - Mentions, comments and shared documents can arrive in pi-inbox. Reading and writing work without it.
 - Linked worktrees use the settings of their primary checkout.
 - An `outline` skill with the agent's working rules.

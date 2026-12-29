@@ -46,12 +46,9 @@ test("an account can be forgotten once", t => {
 test("a damaged file is refused rather than guessed", t => {
   const file = new AccountFile(accountPath(tempDir(t), "/work/shop"));
   file.save(account);
-  const [first] = account.collections;
   const damaged = [
     "{", "null", "{}",
-    JSON.stringify({ ...account, collections: [] }),
-    JSON.stringify({ ...account, collections: [{ ...first, access: "admin" }] }),
-    JSON.stringify({ ...account, collections: [{ ...first, id: "" }] }),
+    JSON.stringify({ ...account, apiKey: "" }),
     JSON.stringify({ ...account, notify: "yes" }),
   ];
   for (const text of damaged) {

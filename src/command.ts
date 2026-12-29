@@ -1,7 +1,6 @@
 import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import type { AutocompleteItem } from "@earendil-works/pi-tui";
 import type { Account, AccountFile } from "./account.ts";
-import { describeCollection } from "./collection-guard.ts";
 import { describeError, OutlineServer } from "./outline-server.ts";
 import { SecretPrompt } from "./secret-prompt.ts";
 import type { OutlineSession } from "./session.ts";
@@ -10,8 +9,8 @@ import { askForAccount, type Questions } from "./setup.ts";
 export type OutlineAction = "status" | "setup" | "connect" | "disconnect" | "forget";
 
 const DESCRIPTIONS = new Map<OutlineAction, string>([
-  ["status", "Show the connection and the collections the agent may use"],
-  ["setup", "Set the address, API key, collections and notifications"],
+  ["status", "Show the connection and the collections the account can open"],
+  ["setup", "Set the address, API key and notifications"],
   ["connect", "Connect again with the saved settings"],
   ["disconnect", "Take the Outline tools away in this session"],
   ["forget", "Remove this project's Outline settings and API key"],
@@ -38,7 +37,9 @@ const questionsIn = ({ ui }: ExtensionCommandContext): Questions => ({
   secret: title => ui.custom<string | undefined>((tui, theme, _keybindings, done) => new SecretPrompt({ title, theme, done, requestRender: () => tui.requestRender() })),
 });
 
-const collectionList = ({ collections }: Account): string => collections.map(collection => `- ${describeCollection(collection)}`).join("\n");
+const describeCollections = (names: string[]): string => names.length > 0
+  ? `Collections its account can open: ${names.map(name => name.replace(/\s+/g, " ")).join(", ")}`
+  : "Its account cannot open any collection yet. Give it access in Outline.";
 
 /** Setup must stay possible when the saved file is damaged. */
 function savedAccount(file: AccountFile): Account | undefined {
@@ -53,17 +54,19 @@ function describeNotifications(session: OutlineSession, { notify }: Account): st
 
 async function setup(ctx: ExtensionCommandContext, session: OutlineSession): Promise<string> {
   const { file } = session;
-  const account = await askForAccount(questionsIn(ctx), savedAccount(file), server => new OutlineServer(server).collections());
+  let names: string[] = [];
+  const account = await askForAccount(questionsIn(ctx), savedAccount(file), async server => { names = await new OutlineServer(server).collectionNames(); });
   if (!account) { return "Nothing was changed."; }
   session.use(account);
-  return `The agent may now use these Outline collections:\n${collectionList(account)}\n${describeNotifications(session, account)}\nThe API key is saved in ${file.path}, readable only by you.`;
+  return `The agent can use Outline now.\n${describeCollections(names)}\n${describeNotifications(session, account)}\nThe API key is saved in ${file.path}, readable only by you.`;
 }
 
-function describeStatus(session: OutlineSession): string {
+async function describeStatus(session: OutlineSession): Promise<string> {
   const account = session.file.load();
   if (!account) { return NOT_SET_UP; }
-  const state = session.connected ? describeNotifications(session, account) : "Not connected. Use /outline connect.";
-  return `${account.serverUrl}\n${collectionList(account)}\n${state}`;
+  if (!session.connected) { return `${account.serverUrl}\nNot connected. Use /outline connect.`; }
+  const collections = await new OutlineServer(account).collectionNames().then(describeCollections, describeError);
+  return `${account.serverUrl}\n${collections}\n${describeNotifications(session, account)}`;
 }
 
 function forget(session: OutlineSession): string {

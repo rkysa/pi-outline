@@ -1,7 +1,7 @@
 {
   "name": "@ranalubis/pi-outline",
   "version": "0.1.0",
-  "description": "Connects the pi coding agent to an Outline wiki: it reads and writes documents in the collections you choose, and mentions and comments can arrive in pi-inbox.",
+  "description": "Connects the pi coding agent to an Outline wiki: it reads and writes documents with its own account, and mentions and comments can arrive in pi-inbox.",
   "keywords": [
     "pi-package",
     "pi-extension",

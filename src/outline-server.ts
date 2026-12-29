@@ -1,15 +1,9 @@
-import type { Collection, Server } from "./account.ts";
+import type { Server } from "./account.ts";
 import { resolvedKey } from "./api-key.ts";
 
 const PAGE_SIZE = 100;
 const TIMEOUT_MS = 20_000;
 const PROTOCOL_VERSION = "2025-06-18";
-
-export interface Place {
-  id: string;
-  /** Missing for drafts and workspace templates that are in no collection. */
-  collectionId: string | undefined;
-}
 
 export interface Notification {
   id: string;
@@ -18,18 +12,6 @@ export interface Notification {
   actor?: { id: string; name: string };
   document?: { id: string; title: string; url: string };
   comment?: { id: string; parentCommentId: string | null; text: string };
-  /** Outline leaves this empty for comments. */
-  collectionId: string | null;
-}
-
-/** Outline understood the request and refused it, for example because a document does not exist. */
-export class OutlineError extends Error {}
-
-/** Finds out which collection something is in. IDs may be anything Outline accepts, such as a web address. */
-export interface PlaceLookup {
-  document(id: string): Promise<Place>;
-  template(id: string): Promise<Place>;
-  commentCollection(id: string, collectionIds: string[]): Promise<string | undefined>;
 }
 
 export interface NotificationSource {
@@ -69,11 +51,7 @@ function parseReply(contentType: string, body: string): Reply {
   return JSON.parse(data.slice("data:".length)) as Reply;
 }
 
-function toPlace({ id, collectionId }: { id: string; collectionId?: string | null }): Place {
-  return { id, collectionId: collectionId ?? undefined };
-}
-
-export class OutlineServer implements PlaceLookup, NotificationSource {
+export class OutlineServer implements NotificationSource {
   readonly #server: Server;
   #key: Promise<string> | undefined;
 
@@ -81,30 +59,10 @@ export class OutlineServer implements PlaceLookup, NotificationSource {
     this.#server = server;
   }
 
-  async collections(): Promise<Collection[]> {
-    const found: Collection[] = [];
-    for await (const page of this.#pages<Collection>("list_collections", {})) {
-      found.push(...page.map(({ id, urlId, name }) => ({ id, urlId, name })));
-    }
-    return found;
-  }
-
-  async document(id: string): Promise<Place> {
-    const { document } = await this.#first<{ document: { id: string; collectionId?: string | null } }>("fetch", { resource: "document", id, limit: 1 });
-    return toPlace(document);
-  }
-
-  async template(id: string): Promise<Place> {
-    return toPlace(await this.#first("fetch", { resource: "template", id, limit: 1 }));
-  }
-
-  async commentCollection(id: string, collectionIds: string[]): Promise<string | undefined> {
-    for (const collectionId of collectionIds) {
-      for await (const page of this.#pages<{ id: string }>("list_comments", { collectionId })) {
-        if (page.some(comment => comment.id === id)) { return collectionId; }
-      }
-    }
-    return undefined;
+  async collectionNames(): Promise<string[]> {
+    const names: string[] = [];
+    for await (const page of this.#pages<{ name: string }>("list_collections", {})) { names.push(...page.map(({ name }) => name)); }
+    return names;
   }
 
   async unread(events: string[]): Promise<Notification[]> {
@@ -136,15 +94,9 @@ export class OutlineServer implements PlaceLookup, NotificationSource {
     }
   }
 
-  async #first<T>(tool: string, input: object): Promise<T> {
-    const [first] = await this.#content(tool, input);
-    if (!first) { throw new Error("Outline sent an empty answer."); }
-    return JSON.parse(first.text) as T;
-  }
-
   async #content(tool: string, input: object): Promise<ToolResult["content"]> {
     const { isError, content } = await this.#call(tool, input);
-    if (isError) { throw new OutlineError(content[0]?.text ?? "Outline reported an error."); }
+    if (isError) { throw new Error(content[0]?.text ?? "Outline reported an error."); }
     return content;
   }
 

@@ -2,20 +2,6 @@ import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
-export type Access = "read" | "write";
-
-export interface Collection {
-  id: string;
-  /** The short ID at the end of the collection's web address. */
-  urlId: string;
-  name: string;
-}
-
-/** "write" includes reading. */
-export interface CollectionAccess extends Collection {
-  access: Access;
-}
-
 export interface Server {
   serverUrl: string;
   /** The key itself, or `!command` that prints it. */
@@ -23,7 +9,6 @@ export interface Server {
 }
 
 export interface Account extends Server {
-  collections: CollectionAccess[];
   /** Whether mentions and comments go to pi-inbox. */
   notify: boolean;
 }
@@ -63,18 +48,10 @@ export function accountPath(agentDir: string, projectRoot: string): string {
   return join(agentDir, "outline", `${slug}-${hash}`, "account.json");
 }
 
-const isFilledText = (value: unknown): value is string => typeof value === "string" && value !== "";
-
-function parseCollection(value: unknown): CollectionAccess {
-  const { id, urlId, name, access } = value as Record<keyof CollectionAccess, unknown>;
-  if (!isFilledText(id) || !isFilledText(urlId) || !isFilledText(name) || (access !== "read" && access !== "write")) { throw new Error("incomplete collection"); }
-  return { id, urlId, name, access };
-}
-
 function parseAccount(text: string): Account {
-  const { serverUrl, apiKey, collections, notify } = JSON.parse(text) as Account;
-  if (!Array.isArray(collections) || collections.length === 0 || typeof notify !== "boolean") { throw new Error("incomplete account"); }
-  return { serverUrl: serverOrigin(serverUrl), apiKey: apiKeyFrom(apiKey), collections: collections.map(parseCollection), notify };
+  const { serverUrl, apiKey, notify } = JSON.parse(text) as Account;
+  if (typeof notify !== "boolean") { throw new Error("incomplete account"); }
+  return { serverUrl: serverOrigin(serverUrl), apiKey: apiKeyFrom(apiKey), notify };
 }
 
 const isMissing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === "ENOENT";

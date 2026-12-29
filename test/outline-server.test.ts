@@ -6,8 +6,8 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { authorizationHeader } from "../src/api-key.ts";
-import { describeError, OutlineError, OutlineServer } from "../src/outline-server.ts";
-import { handbook, nth, notification, specs, tempDir } from "./helpers.ts";
+import { describeError, OutlineServer } from "../src/outline-server.ts";
+import { nth, notification, tempDir } from "./helpers.ts";
 
 type Call = { name: string; arguments: Record<string, any> };
 const page = (items: unknown[]) => ({ content: (items.length > 0 ? items : [[]]).map(item => ({ type: "text", text: JSON.stringify(item) })) });
@@ -44,38 +44,16 @@ async function answering(t: TestContext, status: number, headers: Record<string,
 test("collections are listed over several pages, as JSON or as an event stream", async t => {
   for (const stream of [false, true]) {
     const { server, calls } = await serve(t, ({ arguments: { offset } }) => offset === 0
-      ? page([{ ...specs, description: "x", nextOffset: 100 }])
-      : page([{ ...handbook }]), { stream });
-    assert.deepEqual(await server.collections(), [specs, handbook].map(({ id, urlId, name }) => ({ id, urlId, name })));
+      ? page([{ id: "a", name: "Specs", nextOffset: 100 }])
+      : page([{ id: "b", name: "Handbook" }]), { stream });
+    assert.deepEqual(await server.collectionNames(), ["Specs", "Handbook"]);
     assert.deepEqual(calls.map(call => call.arguments), [{ offset: 0, limit: 100 }, { offset: 100, limit: 100 }]);
   }
 });
 
 test("an empty list is empty", async t => {
   const { server } = await serve(t, () => page([]));
-  assert.deepEqual(await server.collections(), []);
-});
-
-test("the place of a document or template is looked up without its text", async t => {
-  const { server, calls } = await serve(t, ({ arguments: { resource } }) => ({
-    content: [
-      { type: "text", text: JSON.stringify(resource === "document" ? { document: { id: "d1", collectionId: specs.id } } : { id: "t1", collectionId: null }) },
-      { type: "text", text: "# not JSON" },
-    ],
-  }));
-  assert.deepEqual(await server.document("checkout-spec-abc"), { id: "d1", collectionId: specs.id });
-  assert.deepEqual(await server.template("t1"), { id: "t1", collectionId: undefined });
-  assert.deepEqual(nth(calls, 0), { name: "fetch", arguments: { resource: "document", id: "checkout-spec-abc", limit: 1 } });
-});
-
-test("a comment is found in the collections it may be in", async t => {
-  const { server, calls } = await serve(t, ({ arguments: { collectionId, offset } }) => {
-    if (collectionId === specs.id) { return page([]); }
-    return offset === 0 ? page([{ id: "c1", nextOffset: 100 }]) : page([{ id: "c2" }]);
-  });
-  assert.equal(await server.commentCollection("c2", [specs.id, handbook.id]), handbook.id);
-  assert.equal(calls.length, 3);
-  assert.equal(await server.commentCollection("c9", [specs.id, handbook.id]), undefined);
+  assert.deepEqual(await server.collectionNames(), []);
 });
 
 test("unread notifications are filtered by the server and come oldest first", async t => {
@@ -97,19 +75,19 @@ test("read and unread are saved, and a notification that is gone needs no change
 });
 
 test("Outline's own error text is passed on", async t => {
-  const { server } = await serve(t, () => failure("Document doesn't exist with id: nope"));
-  await assert.rejects(server.document("nope"), (error: Error) => error instanceof OutlineError && /doesn't exist with id: nope/.test(error.message));
+  const { server } = await serve(t, () => failure("Not allowed"));
+  await assert.rejects(server.collectionNames(), /Not allowed/);
 });
 
 test("answers that are not Outline's say what to check", async t => {
-  await assert.rejects((await answering(t, 401)).collections(), /refused the API key/);
-  await assert.rejects((await answering(t, 403)).collections(), /blocked.*\/mcp/i);
-  await assert.rejects((await answering(t, 302, { location: "https://team.cloudflareaccess.com/" })).collections(), /blocked.*\/mcp/i);
-  await assert.rejects((await answering(t, 404)).collections(), /MCP/);
-  await assert.rejects((await answering(t, 429)).collections(), /too many requests/i);
-  await assert.rejects((await answering(t, 500)).collections(), /500/);
-  await assert.rejects((await answering(t, 200, { "content-type": "text/html" }, "<html>")).collections(), /not an Outline/);
-  await assert.rejects((await answering(t, 200, { "content-type": "application/json" }, '{"error":{"message":"Bad tool"}}')).collections(), /Bad tool/);
+  await assert.rejects((await answering(t, 401)).collectionNames(), /refused the API key/);
+  await assert.rejects((await answering(t, 403)).collectionNames(), /blocked.*\/mcp/i);
+  await assert.rejects((await answering(t, 302, { location: "https://team.cloudflareaccess.com/" })).collectionNames(), /blocked.*\/mcp/i);
+  await assert.rejects((await answering(t, 404)).collectionNames(), /MCP/);
+  await assert.rejects((await answering(t, 429)).collectionNames(), /too many requests/i);
+  await assert.rejects((await answering(t, 500)).collectionNames(), /500/);
+  await assert.rejects((await answering(t, 200, { "content-type": "text/html" }, "<html>")).collectionNames(), /not an Outline/);
+  await assert.rejects((await answering(t, 200, { "content-type": "application/json" }, '{"error":{"message":"Bad tool"}}')).collectionNames(), /Bad tool/);
 });
 
 test("connection problems are described", () => {
@@ -128,17 +106,17 @@ test("a key command runs once, and again after the key is refused", async t => {
     response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ id: JSON.parse(body).id, result: page([]) }));
   });
   const server = new OutlineServer({ serverUrl, apiKey: `!cat '${file}'` });
-  await assert.rejects(server.collections(), /refused the API key/);
+  await assert.rejects(server.collectionNames(), /refused the API key/);
   writeFileSync(file, "new\n");
-  await server.collections();
+  await server.collectionNames();
   writeFileSync(file, "unused\n");
-  await server.collections();
+  await server.collectionNames();
   assert.equal(requests, 3);
 });
 
 test("a failing key command is reported without its output", async () => {
   const server = new OutlineServer({ serverUrl: "http://127.0.0.1:1", apiKey: "!echo hunter2; echo hunter2 >&2; exit 3" });
-  await assert.rejects(server.collections(), (error: Error) => /command/.test(error.message) && !error.message.includes("hunter2"));
+  await assert.rejects(server.collectionNames(), (error: Error) => /command/.test(error.message) && !error.message.includes("hunter2"));
 });
 
 test("pi gets a header it can use for a plain key and for a command", () => {

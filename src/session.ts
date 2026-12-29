@@ -1,11 +1,9 @@
 import type { ChangedEvent, InboxMessage, PushResult } from "@ranalubis/pi-inbox/contract";
 import type { Account, AccountFile } from "./account.ts";
-import { CollectionGuard, isOutlineTool } from "./collection-guard.ts";
 import { SOURCE } from "./inbox-message.ts";
 import { NotificationWatcher, type WatcherOptions, type WatcherStatus } from "./notification-watcher.ts";
-import { OutlineServer, type NotificationSource, type PlaceLookup } from "./outline-server.ts";
+import { OutlineServer, type NotificationSource } from "./outline-server.ts";
 
-type Server = PlaceLookup & NotificationSource;
 type Watcher = Pick<NotificationWatcher, "start" | "stop" | "status">;
 
 export interface SessionHost {
@@ -19,14 +17,13 @@ export interface SessionHost {
 export interface SessionOptions {
   openFile(projectRoot: string): AccountFile;
   host: SessionHost;
-  openServer?: (account: Account) => Server;
+  openServer?: (account: Account) => NotificationSource;
   openWatcher?: (options: WatcherOptions) => Watcher;
 }
 
 interface Connection {
   account: Account;
-  server: Server;
-  guard: CollectionGuard;
+  server: NotificationSource;
   watcher: Watcher | undefined;
 }
 
@@ -98,11 +95,6 @@ export class OutlineSession {
     }
   }
 
-  async refusal(toolName: string, input: Record<string, unknown>): Promise<string | undefined> {
-    if (!isOutlineTool(toolName)) { return undefined; }
-    return this.#connection ? this.#connection.guard.refusal(toolName, input) : "Outline is not connected in this session.";
-  }
-
   connect(): boolean {
     const account = this.file.load();
     this.#close();
@@ -143,8 +135,7 @@ export class OutlineSession {
   }
 
   #open(account: Account): void {
-    const server = this.#options.openServer(account);
-    this.#connection = { account, server, guard: new CollectionGuard(account.collections, server), watcher: undefined };
+    this.#connection = { account, server: this.#options.openServer(account), watcher: undefined };
     this.#options.host.offerTools(account);
     this.#watch();
   }
@@ -161,10 +152,8 @@ export class OutlineSession {
     this.#unwatch();
     const connection = this.#connection;
     if (!connection?.account.notify || !this.#ownsInbox) { return; }
-    const { account, server } = connection;
     const watcher = this.#options.openWatcher({
-      account,
-      source: server,
+      source: connection.server,
       push: message => this.#options.host.push(message),
       updated: () => { if (connection.watcher === watcher) { this.showStatus(); } },
     });

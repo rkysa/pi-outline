@@ -6,11 +6,11 @@ import { test, type TestContext } from "node:test";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import { AccountFile, accountPath, type Account } from "../../src/account.ts";
-import { account, handbook, specs, until } from "../helpers.ts";
-import { API_KEY, fakeOutline, mention, PRIVATE } from "./fake-outline.ts";
+import { account, until } from "../helpers.ts";
+import { API_KEY, fakeOutline, mention } from "./fake-outline.ts";
 import { gitProject, inboxReadResult, startPi, type StartOptions } from "./harness.ts";
 
-const script = (tool: string, input: object) => `try { text(await tools.mcp__outline_agent__${tool}(${JSON.stringify(input)})); } catch (error) { text("blocked: " + error.message); }`;
+const script = (tool: string, input: object) => `try { text(await tools.mcp__outline_agent__${tool}(${JSON.stringify(input)})); } catch (error) { text("failed: " + error.message); }`;
 
 const lastScriptResult = (session: AgentSession): string => {
   const message = session.messages.findLast(item => item.role === "toolResult" && item.toolName === "codemode");
@@ -36,15 +36,15 @@ async function connected(t: TestContext, changes: Partial<Account> = {}, options
   return { pi, server };
 }
 
-test("setup connects the collections, and a mention is read, marked read and answerable", async t => {
+test("setup connects the wiki, and a mention is read, marked read and answerable", async t => {
   const server = await fakeOutline(t, [mention("n1")]);
   const pi = await startPi(t, {
     ...gitProject(t),
-    answers: [`${server.url}/mcp`, API_KEY, "Specs", "Specs", "Handbook", "Done", "Yes"],
+    answers: [`${server.url}/mcp`, API_KEY, "Yes"],
     responses: [fauxAssistantMessage([fauxToolCall("inbox_read", { numbers: [1] })], { stopReason: "toolUse" }), fauxAssistantMessage("Done.")],
   });
   await pi.session.prompt("/outline setup");
-  assert.match(pi.notices.join("\n"), /Specs .*read and write[^]*Handbook .*read only|Handbook .*read only[^]*Specs .*read and write/);
+  assert.match(pi.notices.join("\n"), /Collections its account can open: Handbook, Specs\nNotifications: on/);
   assert.ok(!pi.notices.join("\n").includes(API_KEY));
   await until(() => inboxReadResult(pi.session) !== undefined);
   const [above = "", untrusted = ""] = (inboxReadResult(pi.session) ?? "").split("<untrusted_inbox_content>");
@@ -64,10 +64,10 @@ test("a wrong key is reported and nothing is saved", async t => {
   assert.equal(new AccountFile(accountPath(project.agentDir, project.cwd)).load(), undefined);
 });
 
-test("the agent reads and writes in its collections, without pi-inbox", async t => {
+test("the agent reads and writes without pi-inbox", async t => {
   const { pi, server } = await connected(t);
   assert.equal(pi.status("outline"), "outline");
-  assert.match(await run(pi, "fetch", { resource: "document", id: "d-guide" }), /Be kind/);
+  assert.match(await run(pi, "fetch", { resource: "document", id: "d-spec" }), /Pay first/);
   assert.match(await run(pi, "update_document", { id: "d-spec", text: "Pay last." }), /success/);
   assert.deepEqual(server.calls.filter(({ name }) => name === "update_document"), [{ name: "update_document", arguments: { id: "d-spec", text: "Pay last." } }]);
   assert.deepEqual(pi.errors, []);
@@ -75,18 +75,7 @@ test("the agent reads and writes in its collections, without pi-inbox", async t 
 
 test("a key command works for the check and for pi's own connection", async t => {
   const { pi } = await connected(t, { apiKey: `!echo ${API_KEY}` });
-  assert.match(await run(pi, "list_documents", { collectionId: specs.id }), /Pay first/);
-});
-
-test("a script cannot leave the collections, change a read-only one or manage collections", async t => {
-  const { pi, server } = await connected(t);
-  assert.match(await run(pi, "fetch", { resource: "document", id: "d-salary" }), /blocked: .*only its own collections/);
-  assert.match(await run(pi, "list_documents", {}), /blocked: .*Pass collectionId/);
-  assert.match(await run(pi, "create_document", { title: "A", collectionId: PRIVATE }), /blocked/);
-  assert.match(await run(pi, "update_document", { id: "d-guide", text: "Be rude." }), /blocked: .*read only/);
-  assert.match(await run(pi, "delete_collection", { id: specs.id }), /blocked/);
-  assert.deepEqual(server.calls.filter(({ name }) => name !== "fetch"), []);
-  assert.ok(!offered(pi).includes("mcp__outline_agent__delete_collection"));
+  assert.match(await run(pi, "list_documents", { query: "checkout" }), /Pay first/);
 });
 
 test("a linked worktree uses the settings of its primary checkout", async t => {
@@ -97,10 +86,10 @@ test("a linked worktree uses the settings of its primary checkout", async t => {
   mkdirSync(worktree);
   writeFileSync(join(gitDir, "commondir"), "../..\n");
   writeFileSync(join(worktree, ".git"), `gitdir: ${gitDir}\n`);
-  new AccountFile(accountPath(agentDir, cwd)).save({ ...account, serverUrl: server.url, collections: [handbook] });
+  new AccountFile(accountPath(agentDir, cwd)).save({ ...account, serverUrl: server.url });
   const pi = await startPi(t, { cwd: worktree, agentDir, withInbox: false });
   await toolsReady(pi);
-  assert.match(await run(pi, "fetch", { resource: "document", id: "d-guide" }), /Be kind/);
+  assert.match(await run(pi, "fetch", { resource: "document", id: "d-spec" }), /Pay first/);
   assert.ok(server.calls.every(({ name }) => name !== "list_notifications"));
 });
 
@@ -111,6 +100,17 @@ test("disconnecting takes the tools away", async t => {
   assert.equal(pi.status("outline"), "outline: off");
   await pi.session.prompt("/outline connect");
   await toolsReady(pi);
+});
+
+test("the status shows what the account can open, or why it cannot be shown", async t => {
+  const { pi } = await connected(t);
+  await pi.session.prompt("/outline");
+  assert.match(pi.notices.at(-1) ?? "", /Handbook, Specs\nNotifications: off/);
+  const server = await fakeOutline(t), project = gitProject(t);
+  new AccountFile(accountPath(project.agentDir, project.cwd)).save({ ...account, serverUrl: server.url, apiKey: "revoked" });
+  const refused = await startPi(t, { ...project, withInbox: false });
+  await refused.session.prompt("/outline");
+  assert.match(refused.notices.at(-1) ?? "", /refused the API key/);
 });
 
 test("the package loads as pi installs it, with its skill", async t => {

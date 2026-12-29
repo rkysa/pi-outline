@@ -1,6 +1,5 @@
 import type { InboxMessage } from "@ranalubis/pi-inbox/contract";
-import type { Account } from "./account.ts";
-import { MCP_NAME } from "./collection-guard.ts";
+import { MCP_NAME } from "./mcp-server.ts";
 import type { Notification } from "./outline-server.ts";
 
 export const SOURCE = "outline";
@@ -26,19 +25,17 @@ const EVENTS = new Map<string, EventText>([
 export const WATCHED_EVENTS: readonly string[] = [...EVENTS.keys()];
 
 const READ_FIRST = `Read the outline skill, then the document: fetch on the MCP server "${MCP_NAME}" with resource "document" and the ref's documentId as id.`;
-const HOW_TO_ANSWER = `To answer, call create_comment on the MCP server "${MCP_NAME}" with every field of the ref and your answer as text.`;
-const READ_ONLY = "The collection is read only for you, so tell the user in the session what you would answer.";
+const HOW_TO_ANSWER = `To answer, call create_comment on the MCP server "${MCP_NAME}" with every field of the ref and your answer as text. If Outline refuses it, tell the user in the session.`;
 
 function refOf({ document, comment }: Notification): InboxMessage["ref"] {
   if (!document) { return undefined; }
   return { documentId: document.id, ...(comment ? { parentCommentId: comment.parentCommentId ?? comment.id } : {}) };
 }
 
-export function inboxMessage(notification: Notification, { collections }: Account): InboxMessage {
-  const { id, event, createdAt, actor, document, comment, collectionId } = notification;
+export function inboxMessage(notification: Notification): InboxMessage {
+  const { id, event, createdAt, actor, document, comment } = notification;
   const { kind, action } = EVENTS.get(event) ?? { kind: "notification", action: "changed" };
   const sender = actor?.name.trim() || "Someone";
-  const writable = collections.some(collection => collection.id === collectionId && collection.access === "write");
   const ref = refOf(notification);
   return {
     source: SOURCE,
@@ -50,6 +47,6 @@ export function inboxMessage(notification: Notification, { collections }: Accoun
     occurredAt: createdAt,
     ...(document ? { url: document.url } : {}),
     ...(ref ? { ref } : {}),
-    note: `${READ_FIRST} ${writable ? HOW_TO_ANSWER : READ_ONLY}`,
+    note: `${READ_FIRST} ${HOW_TO_ANSWER}`,
   };
 }

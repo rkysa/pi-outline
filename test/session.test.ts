@@ -3,9 +3,8 @@ import { writeFileSync } from "node:fs";
 import { test, type TestContext } from "node:test";
 import type { ChangedEvent, ChangedState } from "@ranalubis/pi-inbox/contract";
 import { AccountFile, accountPath, type Account } from "../src/account.ts";
-import { MCP_NAME } from "../src/collection-guard.ts";
 import { OutlineSession } from "../src/session.ts";
-import { account, handbook, nth, specs, tempDir } from "./helpers.ts";
+import { account, nth, tempDir } from "./helpers.ts";
 
 const projectRoot = "/work/shop";
 const quiet: Account = { ...account, notify: false };
@@ -25,9 +24,6 @@ function setup(t: TestContext, saved: Account | undefined = account) {
       offerTools: item => tools.push(item),
     },
     openServer: () => ({
-      document: async id => ({ id, collectionId: handbook.id }),
-      template: async id => ({ id, collectionId: undefined }),
-      commentCollection: async () => undefined,
       unread: async () => [],
       setRead: async (id, read) => { if (box.failure) { throw box.failure; } reads.push(`${id} ${read}`); },
     }),
@@ -104,18 +100,6 @@ test("the status line follows the notifications", t => {
   assert.equal(status(), "outline: off");
 });
 
-test("tool calls are checked against the collections, and refused while disconnected", async t => {
-  const { session } = setup(t);
-  const call = (tool: string, input: Record<string, unknown>) => session.refusal(`mcp__${MCP_NAME}__${tool}`, input);
-  assert.ok(await call("list_users", {}));
-  assert.equal(await session.refusal("bash", {}), undefined);
-  session.start(projectRoot);
-  assert.equal(await call("list_documents", { collectionId: specs.id }), undefined);
-  assert.match(await call("update_document", { id: "d1" }) ?? "", /read only/);
-  session.disconnect();
-  assert.ok(await call("list_users", {}));
-});
-
 test("read, dismissed and unread are saved in Outline, then acknowledged", async t => {
   const { session, reads } = setup(t);
   session.start(projectRoot);
@@ -147,7 +131,7 @@ test("new settings replace the connection", t => {
   const { session, file, watchers, tools } = setup(t);
   session.start(projectRoot);
   session.inboxReady();
-  const next = { ...account, collections: [handbook] };
+  const next = { ...account, apiKey: "ol_api_next" };
   session.use(next);
   assert.equal(nth(watchers, 0).running, false);
   assert.equal(nth(watchers, 1).running, true);
