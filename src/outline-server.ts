@@ -18,8 +18,12 @@ export interface Notification {
   actor?: { id: string; name: string };
   document?: { id: string; title: string; url: string };
   comment?: { id: string; parentCommentId: string | null; text: string };
+  /** Outline leaves this empty for comments. */
   collectionId: string | null;
 }
+
+/** Outline understood the request and refused it, for example because a document does not exist. */
+export class OutlineError extends Error {}
 
 /** Finds out which collection something is in. IDs may be anything Outline accepts, such as a web address. */
 export interface PlaceLookup {
@@ -30,7 +34,7 @@ export interface PlaceLookup {
 
 export interface NotificationSource {
   /** Oldest first. */
-  unread(collectionIds: string[], events: string[]): Promise<Notification[]>;
+  unread(events: string[]): Promise<Notification[]>;
   setRead(id: string, read: boolean): Promise<void>;
 }
 
@@ -103,10 +107,9 @@ export class OutlineServer implements PlaceLookup, NotificationSource {
     return undefined;
   }
 
-  async unread(collectionIds: string[], events: string[]): Promise<Notification[]> {
+  async unread(events: string[]): Promise<Notification[]> {
     const filters = [
       { field: "viewedAt", operator: "isNull" },
-      { field: "collectionId", operator: "in", value: collectionIds },
       { field: "event", operator: "in", value: events },
     ];
     const found = new Map<string, Notification>();
@@ -141,7 +144,7 @@ export class OutlineServer implements PlaceLookup, NotificationSource {
 
   async #content(tool: string, input: object): Promise<ToolResult["content"]> {
     const { isError, content } = await this.#call(tool, input);
-    if (isError) { throw new Error(content[0]?.text ?? "Outline reported an error."); }
+    if (isError) { throw new OutlineError(content[0]?.text ?? "Outline reported an error."); }
     return content;
   }
 

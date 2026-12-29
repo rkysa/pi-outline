@@ -6,7 +6,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { authorizationHeader } from "../src/api-key.ts";
-import { describeError, OutlineServer } from "../src/outline-server.ts";
+import { describeError, OutlineError, OutlineServer } from "../src/outline-server.ts";
 import { handbook, nth, notification, specs, tempDir } from "./helpers.ts";
 
 type Call = { name: string; arguments: Record<string, any> };
@@ -80,11 +80,10 @@ test("a comment is found in the collections it may be in", async t => {
 
 test("unread notifications are filtered by the server and come oldest first", async t => {
   const { server, calls } = await serve(t, () => page([notification("n2"), notification("n1")]));
-  const found = await server.unread([specs.id], ["comments.mentioned"]);
+  const found = await server.unread(["comments.mentioned"]);
   assert.deepEqual(found.map(({ id }) => id), ["n1", "n2"]);
   assert.deepEqual(nth(calls, 0).arguments.filters, [
     { field: "viewedAt", operator: "isNull" },
-    { field: "collectionId", operator: "in", value: [specs.id] },
     { field: "event", operator: "in", value: ["comments.mentioned"] },
   ]);
 });
@@ -99,7 +98,7 @@ test("read and unread are saved, and a notification that is gone needs no change
 
 test("Outline's own error text is passed on", async t => {
   const { server } = await serve(t, () => failure("Document doesn't exist with id: nope"));
-  await assert.rejects(server.document("nope"), /doesn't exist with id: nope/);
+  await assert.rejects(server.document("nope"), (error: Error) => error instanceof OutlineError && /doesn't exist with id: nope/.test(error.message));
 });
 
 test("answers that are not Outline's say what to check", async t => {

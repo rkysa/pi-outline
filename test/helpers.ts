@@ -42,6 +42,6 @@ export function notification(id: string, changes: Partial<Notification> = {}): N
     id, event: "comments.mentioned", createdAt: "2026-12-29T10:00:00.000Z", actor: { id: "u1", name: "Ana" },
     document: { id: "d1", title: "Checkout spec", url: "https://outline.example.com/doc/checkout-spec-abc" },
     comment: { id: "c1", parentCommentId: null, text: "Is this still true?" },
-    collectionId: specs.id, ...changes,
+    collectionId: null, ...changes,
   };
 }

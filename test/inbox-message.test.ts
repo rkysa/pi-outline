@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inboxMessage, WATCHED_EVENTS } from "../src/inbox-message.ts";
-import { account, handbook, notification } from "./helpers.ts";
+import { account, handbook, notification, specs } from "./helpers.ts";
 
 test("a mention in a comment can be answered from the message", () => {
-  const message = inboxMessage(notification("n1"), account);
+  const message = inboxMessage(notification("n1", { collectionId: specs.id }), account);
   assert.deepEqual({ ...message, note: undefined }, {
     source: "outline", kind: "mention", id: "n1", title: 'Ana mentioned you in "Checkout spec"', body: "Is this still true?", sender: "Ana",
     occurredAt: "2026-12-29T10:00:00.000Z", url: "https://outline.example.com/doc/checkout-spec-abc",

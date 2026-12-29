@@ -16,7 +16,7 @@ type Input = Record<string, any>;
 
 export function mention(id: string): StoredNotification {
   return {
-    id, read: false, event: "comments.mentioned", createdAt: "2026-12-29T10:00:00.000Z", actor: { id: "u1", name: "Ana" }, collectionId: specs.id,
+    id, read: false, event: "comments.mentioned", createdAt: "2026-12-29T10:00:00.000Z", actor: { id: "u1", name: "Ana" }, collectionId: null,
     document: { id: "d-spec", title: "Checkout spec", url: "https://outline.example.com/doc/d-spec" },
     comment: { id: "c1", parentCommentId: null, text: "Is this still true?" },
   };
@@ -29,6 +29,15 @@ async function bodyOf(request: IncomingMessage): Promise<Input> {
 }
 
 const texts = (...items: unknown[]) => ({ content: items.map(item => ({ type: "text", text: typeof item === "string" ? item : JSON.stringify(item) })) });
+interface Filter { field: string; operator: string; value?: unknown[] }
+
+/** Like Outline, an "in" filter never matches an empty field. */
+function matches(item: StoredNotification, { field, operator, value }: Filter): boolean {
+  if (field === "viewedAt" && operator === "isNull") { return !item.read; }
+  if (operator === "in") { return value?.includes(item[field]) ?? false; }
+  throw new Error(`unexpected filter ${field} ${operator}`);
+}
+
 const list = (items: unknown[]) => items.length > 0 ? texts(...items) : texts([]);
 
 /** The parts of Outline's MCP server that pi-outline uses. */
@@ -45,7 +54,7 @@ export async function fakeOutline(t: TestContext, notifications: StoredNotificat
     switch (name) {
       case "list_collections": return list([handbook, specs].map(({ id, urlId, name: title }) => ({ id, urlId, name: title })));
       case "list_documents": return list(documents.filter(({ collectionId }) => !input.collectionId || collectionId === input.collectionId));
-      case "list_notifications": return list(notifications.filter(({ read }) => !read));
+      case "list_notifications": return list(notifications.filter(item => (input.filters as Filter[]).every(filter => matches(item, filter))));
       case "update_notifications":
         for (const item of notifications.filter(({ id }) => input.ids.includes(id))) { item.read = input.read; }
         return texts({ success: true });

@@ -1,7 +1,7 @@
 import type { InboxMessage, PushResult } from "@ranalubis/pi-inbox/contract";
 import type { Account } from "./account.ts";
 import { inboxMessage, WATCHED_EVENTS } from "./inbox-message.ts";
-import { describeError, type NotificationSource } from "./outline-server.ts";
+import { describeError, OutlineError, type Notification, type NotificationSource, type PlaceLookup } from "./outline-server.ts";
 
 export const POLL_MS = 60_000;
 
@@ -13,12 +13,12 @@ export interface WatcherStatus {
 
 export interface WatcherOptions {
   account: Account;
-  source: NotificationSource;
+  source: NotificationSource & Pick<PlaceLookup, "document">;
   push(message: InboxMessage): PushResult;
   updated(): void;
 }
 
-/** Brings unread notifications into the inbox, which recognises repeats across restarts. */
+/** Brings unread notifications of the chosen collections into the inbox, which recognises repeats across restarts. */
 export class NotificationWatcher {
   readonly #options: WatcherOptions;
   readonly #handled = new Set<string>();
@@ -53,13 +53,26 @@ export class NotificationWatcher {
 
   async #deliverUnread(): Promise<void> {
     const { account, source, push } = this.#options;
-    const unread = await source.unread(account.collections.map(({ id }) => id), [...WATCHED_EVENTS]);
-    if (this.#stopped) { return; }
+    const unread = await source.unread([...WATCHED_EVENTS]);
     for (const notification of unread.filter(({ id }) => !this.#handled.has(id))) {
-      const result = push(inboxMessage(notification, account));
-      if (result.status === "closed") { return; }
-      if (result.status === "failed") { throw new Error(`The inbox could not store a notification: ${result.reason}`); }
+      const collectionId = await this.#collectionOf(notification);
+      if (this.#stopped) { return; }
+      if (account.collections.some(({ id }) => id === collectionId)) {
+        const result = push(inboxMessage({ ...notification, collectionId }, account));
+        if (result.status === "closed") { return; }
+        if (result.status === "failed") { throw new Error(`The inbox could not store a notification: ${result.reason}`); }
+      }
       this.#handled.add(notification.id);
+    }
+  }
+
+  async #collectionOf({ collectionId, document }: Notification): Promise<string | null> {
+    if (collectionId || !document) { return collectionId; }
+    try {
+      return (await this.#options.source.document(document.id)).collectionId ?? null;
+    } catch (error) {
+      if (error instanceof OutlineError) { return null; }
+      throw error;
     }
   }
 }
