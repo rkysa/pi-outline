@@ -1,0 +1,74 @@
+{
+  "name": "@ranalubis/pi-outline",
+  "version": "0.1.0",
+  "description": "Connects the pi coding agent to an Outline wiki: it reads and writes documents in the collections you choose, and mentions and comments can arrive in pi-inbox.",
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "outline",
+    "wiki",
+    "documentation"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rkysa/pi-outline.git"
+  },
+  "homepage": "https://github.com/rkysa/pi-outline#readme",
+  "bugs": {
+    "url": "https://github.com/rkysa/pi-outline/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "author": "Rana Lubis <rana.lubis@gmail.com>",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src",
+    "skills",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "test:coverage": "node --experimental-strip-types --experimental-test-coverage --test-coverage-include=\"src/**/*.ts\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info --test test/*.test.ts",
+    "test:integration": "node --experimental-strip-types --test test/integration/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": ">=24",
+      "onFail": "warn"
+    }
+  },
+  "devDependencies": {
+    "@earendil-works/pi-ai": "1.12.0",
+    "@earendil-works/pi-coding-agent": "1.12.0",
+    "@earendil-works/pi-tui": "1.12.0",
+    "@ranalubis/pi-inbox": "^0.2.0",
+    "@types/node": "^24.19.2",
+    "typescript": "^7.0.2"
+  },
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ],
+    "skills": [
+      "./skills"
+    ]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
+  }
+}

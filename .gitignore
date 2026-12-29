@@ -1,0 +1,7 @@
+node_modules/
+.pi/
+.pi-workflow/
+*.log
+.DS_Store
+lcov.info
+.scannerwork/
